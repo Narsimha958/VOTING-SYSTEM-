@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Voting App</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+
+        .container {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px;
+            background-color: #fff;
+            border-radius: 10px;
+            box-shadow: 0 0 15px rgba(0,0,0,0.1);
+            max-width: 400px;
+            width: 100%;
+        }
+
+        .container.active {
+            display: flex;
+        }
+
+        input {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0 5px;
+            font-size: 16px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+        }
+
+        .error-message {
+            color: red;
+            font-size: 14px;
+            display: none;
+            margin-top: -5px;
+            margin-bottom: 10px;
+            width: 100%;
+            text-align: left;
+        }
+
+        button {
+            padding: 12px 20px;
+            margin-top: 10px;
+            font-size: 16px;
+            cursor: pointer;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 8px;
+        }
+
+        button:disabled {
+            background-color: #a0a0a0;
+            cursor: not-allowed;
+        }
+
+        .blocks {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin: 20px 0;
+            width: 100%;
+        }
+
+        .block {
+            padding: 15px;
+            background-color: #e4e4e4;
+            text-align: center;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+        }
+
+        .block:hover {
+            background-color: #d0d0d0;
+        }
+
+        .block.selected {
+            background-color: #007bff;
+            color: white;
+        }
+
+        h1 {
+            margin-bottom: 20px;
+        }
+
+        p {
+            margin-top: 10px;
+            font-size: 16px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Login Page -->
+    <div class="container active" id="login-page">
+        <h1>Login to Vote</h1>
+        <input type="email" id="email-input" placeholder="Email" required />
+        <small id="email-error" class="error-message">Invalid email</small>
+        <input type="password" id="password-input" placeholder="Password" required />
+        <small id="password-error" class="error-message">Invalid password</small>
+        <button class="verify-btn" onclick="login()">Login</button>
+    </div>
+
+    <!-- Already Voted Page -->
+    <div class="container" id="voted-page">
+        <h1>You have already voted</h1>
+        <p>Thank you for your participation.</p>
+    </div>
+
+    <!-- Voting Page -->
+    <div class="container" id="vote-page">
+        <h1>Voting App</h1>
+        <div class="blocks">
+            <div class="block" onclick="selectBlock('BJP')">BJP</div>
+            <div class="block" onclick="selectBlock('CONGRESS')">CONGRESS</div>
+            <div class="block" onclick="selectBlock('BRS')">BRS</div>
+            <div class="block" onclick="selectBlock('TDP')">TDP</div>
+            <div class="block" onclick="selectBlock('NOTA')">NOTA</div>
+        </div>
+        <button class="vote-btn" onclick="vote()" disabled>Vote</button>
+    </div>
+
+    <audio id="buzzer-sound" src="buzzer.wav"></audio>
+
+    <script>
+        const API_URL = "http://localhost:5001";
+        let selectedCategory = null;
+        let userEmail = null;
+
+        function showPage(pageId) {
+            document.querySelectorAll(".container").forEach(el => el.classList.remove("active"));
+            document.getElementById(pageId).classList.add("active");
+        }
+
+        function playBuzzer() {
+            document.getElementById("buzzer-sound").play();
+        }
+
+        async function login() {
+            const emailInput = document.getElementById("email-input");
+            const passwordInput = document.getElementById("password-input");
+            const emailError = document.getElementById("email-error");
+            const passwordError = document.getElementById("password-error");
+
+            const email = emailInput.value.trim();
+            const password = passwordInput.value.trim();
+
+            // Clear previous errors
+            emailError.style.display = "none";
+            passwordError.style.display = "none";
+
+            let hasError = false;
+
+            if (!email) {
+                emailError.textContent = "Email is required.";
+                emailError.style.display = "block";
+                hasError = true;
+            }
+
+            if (!password) {
+                passwordError.textContent = "Password is required.";
+                passwordError.style.display = "block";
+                hasError = true;
+            }
+
+            if (hasError) return;
+
+            try {
+                const res = await fetch(`${API_URL}/login`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ email, password })
+                });
+
+                const data = await res.json();
+
+                if (res.ok) {
+                    userEmail = email;
+                    if (data.hasVoted) {
+                        showPage("voted-page");
+                    } else {
+                        showPage("vote-page");
+                    }
+                } else {
+                    emailError.textContent = data.message || "Invalid email or password.";
+                    emailError.style.display = "block";
+                }
+            } catch (err) {
+                console.error("Login error:", err);
+                alert("Could not connect to server.");
+            }
+        }
+
+        function selectBlock(category) {
+            document.querySelectorAll(".block").forEach(block => block.classList.remove("selected"));
+            document.querySelector(`.block[onclick="selectBlock('${category}')"]`).classList.add("selected");
+            selectedCategory = category;
+            document.querySelector(".vote-btn").disabled = false;
+        }
+
+        async function vote() {
+            if (!selectedCategory || !userEmail) return;
+
+            try {
+                const res = await fetch(`${API_URL}/vote`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ category: selectedCategory, email: userEmail })
+                });
+
+                if (res.ok) {
+                    playBuzzer();
+                    showPage("voted-page");
+                } else {
+                    const data = await res.json();
+                    alert(data.message || "Vote failed");
+                }
+            } catch (err) {
+                console.error("Vote error:", err);
+                alert("Error submitting vote");
+            }
+        }
+    </script>
+</body>
+</html>
